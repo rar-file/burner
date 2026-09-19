@@ -1,19 +1,55 @@
 {
   "manifest_version": 3,
-  "name": "Burner — fake signup identities",
-  "version": "0.1.0",
-  "description": "One click fills any signup form with a fake identity that stays consistent per site. Traceable emails show you who leaked your address. 100% local.",
-  "permissions": ["storage", "activeTab", "scripting", "contextMenus", "clipboardWrite"],
-  "background": { "service_worker": "background.js", "type": "module" },
+  "name": "Burner \u2014 fake signup identities",
+  "version": "0.2.0",
+  "description": "One click fills any signup form with a fake identity that stays consistent per site \u2014 name, email, phone, birthday and full address. Offers itself on signup pages, fully customisable, 100% local.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "contextMenus",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
   "action": {
     "default_popup": "popup/popup.html",
-    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
-    "default_title": "Burner — fill this page"
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    },
+    "default_title": "Burner \u2014 fill this page"
   },
-  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
   "commands": {
     "_execute_action": {
-      "suggested_key": { "default": "Alt+Shift+B" },
+      "suggested_key": {
+        "default": "Alt+Shift+B"
+      },
       "description": "Open Burner"
     }
   }

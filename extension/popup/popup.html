@@ -1,66 +1,202 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <title>Burner</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <header>
-    <div class="brand"><span class="flame">🔥</span> Burner</div>
-    <div class="site" id="site">…</div>
-    <nav>
-      <button id="nav-persona" class="navbtn active" title="Identity">👤</button>
-      <button id="nav-sites" class="navbtn" title="Sites used">🗂</button>
-      <button id="nav-settings" class="navbtn" title="Settings">⚙</button>
-    </nav>
-  </header>
-
-  <main id="view-persona">
-    <button id="fill" class="cta">Fill this page</button>
-    <div id="fill-status" class="status"></div>
-    <div class="card" id="card"></div>
-    <div class="row-actions">
-      <button id="regen" class="ghost">↻ New identity for this site</button>
-    </div>
-  </main>
-
-  <main id="view-sites" hidden>
-    <div class="hint">Every site you've filled, and the exact email it got. Spam arriving on one of these means that site leaked or sold it.</div>
-    <div id="sites-list"></div>
-  </main>
-
-  <main id="view-settings" hidden>
-    <label class="field">Email mode
-      <select id="set-emailmode">
-        <option value="fake">Fully fake (can't receive mail)</option>
-        <option value="plus">My email + site tag (traceable, mail arrives)</option>
-        <option value="catchall">My catch-all domain (traceable, private)</option>
-      </select>
-    </label>
-    <label class="field" id="wrap-realemail" hidden>Your real email
-      <input id="set-realemail" type="email" placeholder="you@gmail.com">
-    </label>
-    <label class="field" id="wrap-catchall" hidden>Catch-all domain
-      <input id="set-catchall" type="text" placeholder="mydomain.com">
-    </label>
-    <label class="field">Name locale
-      <select id="set-locale"></select>
-    </label>
-    <label class="field">Password length
-      <input id="set-pwlen" type="number" min="8" max="40" step="1">
-    </label>
-    <div class="hint warn">Changing locale or seed changes every persona. Personas are derived from the seed below — back it up to keep the same identities after a reinstall.</div>
-    <label class="field">Master seed
-      <div class="seedrow">
-        <input id="set-seed" type="text" spellcheck="false">
-        <button id="copy-seed" class="ghost small">Copy</button>
+  <div class="chrome">
+    <header>
+      <div class="tile" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="17" height="17">
+          <path fill="#fff" d="M12.8 2.1c.3 3 .1 5-1.7 6.6-1 .9-2.4 1-2.7-.6-1.9 1.9-3 4-3 6.3A6.6 6.6 0 0 0 12 21a6.6 6.6 0 0 0 6.6-6.6c0-4.6-2.4-9.2-5.8-12.3Z"/>
+        </svg>
       </div>
-    </label>
-    <button id="save-settings" class="cta">Save</button>
-    <div id="settings-status" class="status"></div>
-  </main>
+      <div class="titles">
+        <div class="brand">Burner</div>
+        <div class="sitelabel" id="site">…</div>
+      </div>
+    </header>
 
-  <div id="toast"></div>
+    <div class="segmented" role="tablist">
+      <span class="seg-thumb" id="seg-thumb" aria-hidden="true"></span>
+      <button class="seg active" data-view="persona" role="tab">Identity</button>
+      <button class="seg" data-view="sites" role="tab">Sites</button>
+      <button class="seg" data-view="profiles" role="tab">Profiles</button>
+      <button class="seg" data-view="settings" role="tab">Settings</button>
+    </div>
+  </div>
+
+  <div class="scroll" id="scroll">
+    <!-- Identity -->
+    <section class="view" id="view-persona">
+      <div class="passcard">
+        <div class="pc-top">
+          <div class="avatar" id="pc-avatar">··</div>
+          <div class="pc-id">
+            <div class="pc-name" id="pc-name">—</div>
+            <div class="pc-sub" id="pc-sub"></div>
+          </div>
+          <span class="tag" id="pc-tag" hidden></span>
+        </div>
+        <div class="pc-mail" id="pc-mail" title="Click to copy"></div>
+      </div>
+
+      <div class="chips">
+        <button class="chip" id="shuffle">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 13a8 8 0 0 0 14 4.5L20 15"/>
+            <path d="M4 5v4h4"/><path d="M20 19v-4h-4"/>
+          </svg>Shuffle</button>
+        <button class="chip" id="edit-toggle">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z"/>
+          </svg>Edit</button>
+        <button class="chip" id="to-profile">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4-7 4Z"/>
+          </svg>Save As</button>
+      </div>
+
+      <div id="fields"></div>
+    </section>
+
+    <!-- Sites -->
+    <section class="view" id="view-sites" hidden>
+      <div class="group">
+        <h3>Filled sites</h3>
+        <div class="list" id="sites-list"></div>
+        <div class="note">Every site you've filled and the exact address it got.
+          Spam arriving on one of these tells you who leaked it.</div>
+      </div>
+    </section>
+
+    <!-- Profiles -->
+    <section class="view" id="view-profiles" hidden>
+      <div class="group">
+        <h3>Saved profiles</h3>
+        <div class="list" id="profiles-list"></div>
+        <div class="note">A profile is a complete identity you wrote yourself. Pin one to
+          the current site and Burner uses it there instead of a generated persona.</div>
+      </div>
+    </section>
+
+    <!-- Profile editor (pushed over Profiles) -->
+    <section class="view" id="view-editor" hidden>
+      <div class="group">
+        <h3 id="editor-title">New profile</h3>
+        <div class="list">
+          <div class="row">
+            <span class="k">Profile name</span>
+            <input class="v" id="editor-name" type="text" placeholder="Work signup" spellcheck="false">
+          </div>
+        </div>
+        <div class="note">Fill in as much or as little as you like — blank fields are
+          simply skipped when Burner fills a form.</div>
+      </div>
+      <div id="editor-fields"></div>
+    </section>
+
+    <!-- Settings -->
+    <section class="view" id="view-settings" hidden>
+      <div class="group">
+        <h3>Autofill</h3>
+        <div class="list">
+          <div class="row">
+            <span class="k" style="width:auto;flex:1">Offer on signup pages</span>
+            <input type="checkbox" class="switch" id="set-autooffer">
+          </div>
+          <div class="row">
+            <span class="k" style="width:auto;flex:1">Fill address &amp; work fields</span>
+            <input type="checkbox" class="switch" id="set-filladdress">
+          </div>
+        </div>
+        <div class="note">When a page looks like a signup form, Burner slides a card in
+          from the top-right offering that site's identity. Turn it off to only ever
+          fill when you click.</div>
+      </div>
+
+      <div class="group">
+        <h3>Email</h3>
+        <div class="list">
+          <div class="row">
+            <span class="k">Mode</span>
+            <select class="v" id="set-emailmode">
+              <option value="fake">Fully fake</option>
+              <option value="plus">Real email + tag</option>
+              <option value="catchall">Catch-all domain</option>
+            </select>
+          </div>
+          <div class="row" id="wrap-realemail" hidden>
+            <span class="k">Your email</span>
+            <input class="v" id="set-realemail" type="email" placeholder="you@gmail.com" spellcheck="false">
+          </div>
+          <div class="row" id="wrap-catchall" hidden>
+            <span class="k">Domain</span>
+            <input class="v" id="set-catchall" type="text" placeholder="mydomain.com" spellcheck="false">
+          </div>
+        </div>
+        <div class="note" id="email-note"></div>
+      </div>
+
+      <div class="group">
+        <h3>Generation</h3>
+        <div class="list">
+          <div class="row">
+            <span class="k">Name locale</span>
+            <select class="v" id="set-locale"></select>
+          </div>
+          <div class="row">
+            <span class="k">Password length</span>
+            <input class="v" id="set-pwlen" type="number" min="8" max="40" step="1">
+          </div>
+        </div>
+        <div class="note">Locale drives names, phone format and address style.</div>
+      </div>
+
+      <div class="group">
+        <h3>Master seed</h3>
+        <div class="list">
+          <div class="row">
+            <input class="v mono" id="set-seed" type="text" spellcheck="false"
+                   style="text-align:left" aria-label="Master seed">
+            <button class="iconbtn" id="copy-seed" title="Copy seed" aria-label="Copy seed">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+                   stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="12" height="12" rx="2.5"/>
+                <path d="M5 15V5a2 2 0 0 1 2-2h8"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="note warn">Every persona is derived from this seed. Back it up and you
+          can recreate all of them on a new machine; change it and they all change.</div>
+      </div>
+    </section>
+  </div>
+
+  <div class="footer">
+    <div class="row2" id="footer-persona">
+      <button class="cta" id="fill">Autofill This Page</button>
+    </div>
+    <div class="row2" id="footer-profiles" hidden>
+      <button class="cta" id="new-profile">New Profile</button>
+    </div>
+    <div class="row2" id="footer-editor" hidden>
+      <button class="cta secondary" id="editor-cancel">Cancel</button>
+      <button class="cta" id="editor-save">Save Profile</button>
+    </div>
+    <div class="row2" id="footer-settings" hidden>
+      <button class="cta" id="save-settings">Save Changes</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div id="toast" role="status"></div>
   <script type="module" src="popup.js"></script>
 </body>
 </html>

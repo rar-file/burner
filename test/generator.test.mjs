@@ -1,4 +1,7 @@
-import { generatePersona, siteFromUrl, DEFAULT_SETTINGS } from '../extension/lib/generator.js';
+import {
+  generatePersona, siteFromUrl, applyOverrides, blankPersona,
+  FIELD_SPECS, EDITABLE_KEYS, DEFAULT_SETTINGS,
+} from '../extension/lib/generator.js';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert';
 
@@ -72,6 +75,83 @@ assert.strictEqual(siteFromUrl('chrome://extensions'), 'extensions');
 for (const loc of Object.keys(data.locales)) {
   const p = await generatePersona({ ...base, site: 'test.com', settings: { ...DEFAULT_SETTINGS, locale: loc } });
   assert.ok(p.email.includes('@') && p.fullName.length > 2, `locale ${loc}`);
+}
+
+
+// --- address & employer -----------------------------------------------------
+
+for (const locale of Object.keys(data.locales)) {
+  const p = await generatePersona({
+    ...base, site: 'example.com', settings: { ...DEFAULT_SETTINGS, locale },
+  });
+  for (const k of ['addressLine1', 'city', 'region', 'postcode', 'country', 'countryCode',
+                   'company', 'jobTitle']) {
+    assert.ok(p[k], `${locale}: ${k} is empty`);
+  }
+  assert.match(p.countryCode, /^[A-Z]{2}$/, `${locale}: country code ${p.countryCode}`);
+  assert.ok(/\d/.test(p.addressLine1), `${locale}: no number in "${p.addressLine1}"`);
+  // postcodes are drawn from a template — no group may start at 0 by accident
+  assert.ok(!/(^|\s)0{3,}/.test(p.postcode), `${locale}: odd postcode ${p.postcode}`);
+}
+
+// house numbers never start at zero
+for (let i = 0; i < 200; i++) {
+  const p = await generatePersona({ ...base, site: `s${i}.com` });
+  assert.doesNotMatch(p.addressLine1, /^0/, `leading zero: ${p.addressLine1}`);
+}
+
+// the address stream is independent of the core stream: password length moves
+// the password and nothing else
+{
+  const a = await generatePersona({ ...base, site: 'netflix.com' });
+  const b = await generatePersona({
+    ...base, site: 'netflix.com', settings: { ...DEFAULT_SETTINGS, passwordLen: 32 },
+  });
+  assert.notStrictEqual(a.password, b.password, 'passwordLen should change the password');
+  for (const k of ['addressLine1', 'city', 'postcode', 'company', 'jobTitle']) {
+    assert.strictEqual(a[k], b[k], `passwordLen moved ${k}`);
+  }
+}
+
+// --- overrides --------------------------------------------------------------
+
+{
+  const p = await generatePersona({ ...base, site: 'netflix.com' });
+  assert.deepStrictEqual(applyOverrides(p, null).edited, [], 'no overrides -> no edits');
+
+  const edited = applyOverrides(p, { firstName: 'Ada', city: 'Bath' });
+  assert.strictEqual(edited.firstName, 'Ada');
+  assert.strictEqual(edited.city, 'Bath');
+  assert.strictEqual(edited.fullName, `Ada ${p.lastName}`, 'fullName should re-derive');
+  assert.deepStrictEqual(edited.edited.sort(), ['city', 'firstName']);
+  assert.strictEqual(edited.email, p.email, 'untouched fields stay put');
+
+  // an explicit fullName wins over the derived one
+  const pinned = applyOverrides(p, { firstName: 'Ada', fullName: 'A. Lovelace' });
+  assert.strictEqual(pinned.fullName, 'A. Lovelace');
+
+  // editing the birthday keeps the split-out parts in step
+  const bday = applyOverrides(p, { dobISO: '1815-12-10' });
+  assert.strictEqual(bday.birthYear, 1815);
+  assert.strictEqual(bday.birthMonth, 12);
+  assert.strictEqual(bday.birthDay, 10);
+
+  // unknown keys are ignored rather than smuggled onto the persona
+  assert.strictEqual(applyOverrides(p, { nope: 'x' }).nope, undefined);
+}
+
+// --- field specs & blank personas -------------------------------------------
+
+{
+  assert.strictEqual(new Set(EDITABLE_KEYS).size, EDITABLE_KEYS.length, 'duplicate field key');
+  const p = await generatePersona({ ...base, site: 'netflix.com' });
+  for (const spec of FIELD_SPECS) {
+    assert.ok(spec.label && spec.group && spec.type, `incomplete spec ${spec.key}`);
+    assert.ok(spec.key in p, `${spec.key} is editable but never generated`);
+  }
+  const blank = blankPersona('x.com');
+  for (const k of EDITABLE_KEYS) assert.ok(k in blank, `blank persona missing ${k}`);
+  assert.strictEqual(blank.birthYear, 1990);
 }
 
 console.log('generator: all assertions passed');

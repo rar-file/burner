@@ -2,6 +2,12 @@
 // Every field is derived deterministically from SHA-256(masterSeed:site:counter)
 // via sfc32. The draw order below is a compatibility contract: changing it, or
 // the data bundle order, changes every persona users already rely on.
+//
+// Fields added after v0.1 (address, employer) draw from a second, independently
+// seeded stream (":addr"). That is deliberate: the core stream's length varies
+// with passwordLen, so appending to it would make a password-length change move
+// somebody's street address too. New field groups should get their own stream
+// for the same reason.
 
 const TWO_PART_TLDS = new Set([
   'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'com.au', 'net.au', 'org.au',
@@ -39,8 +45,8 @@ function sfc32(a, b, c, d) {
   };
 }
 
-async function rngFor(masterSeed, site, counter) {
-  const input = `${masterSeed}:${site}:${counter}`;
+async function rngFor(masterSeed, site, counter, stream = '') {
+  const input = `${masterSeed}:${site}:${counter}${stream ? ':' + stream : ''}`;
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
   const v = new DataView(digest);
   const rand = sfc32(v.getUint32(0), v.getUint32(4), v.getUint32(8), v.getUint32(12));
@@ -132,6 +138,58 @@ function makeEmail(rand, { site, first, last, settings, localeData }) {
   return `${local}@${pick(rand, localeData.domains)}`;
 }
 
+// Postcode/unit templates: '#' draws a digit, '@' an uppercase letter.
+function fromTemplate(rand, tpl) {
+  let out = '';
+  for (const ch of tpl) {
+    if (ch === '#') out += digit(rand);
+    else if (ch === '@') out += pick(rand, 'ABCDEFGHJKLMNPQRSTUVWXYZ'.split(''));
+    else out += ch;
+  }
+  return out;
+}
+
+function houseNumber(rand, formats) {
+  // no group starts at 0 — "0 Maple St" and "0-3-1" both read as fake
+  let out = '';
+  let prevWasDigit = false;
+  for (const ch of pick(rand, formats)) {
+    if (ch === '#') {
+      out += digit(rand, prevWasDigit ? 0 : 1);
+      prevWasDigit = true;
+    } else {
+      out += ch;
+      prevWasDigit = false;
+    }
+  }
+  return out;
+}
+
+// Draws from the ":addr" stream — see header. This order is a contract too.
+function makeAddress(rand, ld, jobs) {
+  const a = ld.address;
+  const [city, region, postTemplate] = pick(rand, a.cities);
+  const postcode = fromTemplate(rand, postTemplate);
+  const street = pick(rand, a.streets);
+  const suffix = a.suffixes.length ? pick(rand, a.suffixes) : '';
+  const num = houseNumber(rand, a.numFormats);
+  const addressLine1 = a.format
+    .replace('{num}', num)
+    .replace('{street}', street)
+    .replace('{suffix}', suffix)
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  const addressLine2 = a.units.length && rand() < 0.35
+    ? pick(rand, a.units).replace('{n}', String(1 + Math.floor(rand() * 60)))
+    : '';
+  const company = pick(rand, ld.companies);
+  const jobTitle = jobs.length ? pick(rand, jobs) : '';
+  return {
+    addressLine1, addressLine2, city, region, postcode,
+    country: a.country, countryCode: a.countryCode, company, jobTitle,
+  };
+}
+
 // data: parsed personas.json  settings: {locale, emailMode, realEmail, catchallDomain, passwordLen}
 export async function generatePersona({ masterSeed, site, counter = 0, data, settings }) {
   const locales = data.locales;
@@ -152,6 +210,9 @@ export async function generatePersona({ masterSeed, site, counter = 0, data, set
   const email = makeEmail(rand, { site, first, last, settings, localeData: ld });
   const password = makePassword(rand, settings.passwordLen || 16);
 
+  const addrRand = await rngFor(masterSeed, site, counter, 'addr');
+  const address = makeAddress(addrRand, ld, data.jobs || []);
+
   const pad = (n) => String(n).padStart(2, '0');
   return {
     site, counter, locale, gender,
@@ -161,7 +222,81 @@ export async function generatePersona({ masterSeed, site, counter = 0, data, set
     username, email, phone, password,
     birthDay, birthMonth, birthYear,
     dobISO: `${birthYear}-${pad(birthMonth)}-${pad(birthDay)}`,
+    ...address,
   };
+}
+
+// Every field the editor can show, in display order. The popup builds its whole
+// UI from this list, so adding a field here is enough to make it editable.
+export const FIELD_GROUPS = [
+  { id: 'identity', title: 'Identity' },
+  { id: 'account', title: 'Account' },
+  { id: 'address', title: 'Address' },
+  { id: 'work', title: 'Work' },
+];
+
+export const FIELD_SPECS = [
+  { key: 'firstName', label: 'First name', group: 'identity', type: 'text' },
+  { key: 'lastName', label: 'Last name', group: 'identity', type: 'text' },
+  { key: 'fullName', label: 'Full name', group: 'identity', type: 'text', derivedFrom: ['firstName', 'lastName'] },
+  { key: 'gender', label: 'Gender', group: 'identity', type: 'gender' },
+  { key: 'dobISO', label: 'Birthday', group: 'identity', type: 'date' },
+  { key: 'email', label: 'Email', group: 'account', type: 'email' },
+  { key: 'username', label: 'Username', group: 'account', type: 'text' },
+  { key: 'password', label: 'Password', group: 'account', type: 'password' },
+  { key: 'phone', label: 'Phone', group: 'account', type: 'tel' },
+  { key: 'addressLine1', label: 'Street', group: 'address', type: 'text' },
+  { key: 'addressLine2', label: 'Apt / unit', group: 'address', type: 'text' },
+  { key: 'city', label: 'City', group: 'address', type: 'text' },
+  { key: 'region', label: 'State / region', group: 'address', type: 'text' },
+  { key: 'postcode', label: 'Postcode', group: 'address', type: 'text' },
+  { key: 'country', label: 'Country', group: 'address', type: 'text' },
+  { key: 'company', label: 'Company', group: 'work', type: 'text' },
+  { key: 'jobTitle', label: 'Job title', group: 'work', type: 'text' },
+];
+
+export const EDITABLE_KEYS = FIELD_SPECS.map((f) => f.key);
+const EDITABLE = new Set(EDITABLE_KEYS);
+
+// Overrides are stored per site and re-applied on top of the derived persona,
+// so a hand-edited field survives "new identity" only if the user keeps it —
+// callers drop the override map when they want a clean regeneration.
+export function applyOverrides(persona, overrides) {
+  const keys = overrides ? Object.keys(overrides).filter((k) => EDITABLE.has(k)) : [];
+  if (!keys.length) return { ...persona, edited: [] };
+
+  const out = { ...persona };
+  for (const k of keys) {
+    const v = overrides[k];
+    if (v === undefined || v === null) continue;
+    out[k] = String(v);
+  }
+  // Keep derived fields honest unless the user pinned them by hand.
+  if (!keys.includes('fullName')) {
+    out.fullName = `${out.firstName} ${out.lastName}`.trim();
+  }
+  if (keys.includes('dobISO')) {
+    const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(out.dobISO);
+    if (m) {
+      out.birthYear = Number(m[1]);
+      out.birthMonth = Number(m[2]);
+      out.birthDay = Number(m[3]);
+    }
+  }
+  out.edited = keys;
+  return out;
+}
+
+// A persona with nothing generated in it, for "build one by hand".
+export function blankPersona(site = '') {
+  const p = { site, counter: 0, locale: 'en_US', edited: [] };
+  for (const k of EDITABLE_KEYS) p[k] = '';
+  p.gender = 'female';
+  p.dobISO = '1990-01-01';
+  p.birthYear = 1990;
+  p.birthMonth = 1;
+  p.birthDay = 1;
+  return p;
 }
 
 export const DEFAULT_SETTINGS = {
@@ -170,4 +305,6 @@ export const DEFAULT_SETTINGS = {
   realEmail: '',
   catchallDomain: '',
   passwordLen: 16,
+  autoOffer: true,   // in-page "use this identity?" card on detected signup forms
+  fillAddress: true, // include street/city/postcode when a form asks
 };
