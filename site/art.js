@@ -1,6 +1,6 @@
 // The matches, drawn once in code. The website, the GitHub banner and the icon all use this file.
 // Every function takes a canvas-like pen, so the same drawing can also be written out as an SVG.
-export const C = { red: '#cf301b', cream: '#f7e3bd', side: '#dbb785', grain: '#e5c897', head: '#3c0f12', headSide: '#22070a', scorch: '#8a5427', toast: '#c9853f', crack: '#6b2a26', crust: '#471918', ash: '#5c2a24', flame: '#ffc52e', core: '#fff6de', smoke: '#f0a58f' };
+export const C = { red: '#cf301b', cream: '#f7e3bd', side: '#dbb785', grain: '#e5c897', head: '#3c0f12', headSide: '#22070a', scorch: '#8a5427', crack: '#6b2a26', crust: '#471918', facet: '#5a2520', flame: '#ffc52e', core: '#fff6de', smoke: '#f0a58f' };
 export const W = 55, D = 13, HEAD = 112, NECK = 66;      // stick width, its side, head height, where the head ends below the top line
 const { sin, min, max, PI } = Math, clamp = (v, a = 0, b = 1) => min(b, max(a, v)), mix = (a, b, t) => a + (b - a) * t;
 export const ease = t => { t = clamp(t); return t * t * (3 - 2 * t); };
@@ -15,12 +15,12 @@ function headShape(c, s = 1) {                            // the round head; 0,0
   c.quadraticCurveTo(a, 0, a - r, 0); c.lineTo(-a + r, 0); c.quadraticCurveTo(-a, 0, -a, -r); c.closePath();
 }
 const burnt = burn => { const head = mix(110, 80, ease(burn / 34)); return { head, stem: burn * .97 + (110 - head) * .75 }; }; // how tall the black stem and the head on it are
-const CRUST = [[-.62, 0], [-.9, .14], [-1, .36], [-.97, .6], [-.84, .84], [-.6, .95], [-.36, 1], [-.14, .93], [.1, .97], [.38, 1.01], [.68, .93], [.9, .78], [1, .52], [.96, .27], [.8, .08], [.5, 0], [0, .02]];
-function crust(c, h, seed, k) {                           // the burnt head: lumpy, pitted, chipped on top; 0,0 is the middle of its foot
-  const r = rand(seed * 29), flip = seed % 2 ? 1 : -1, p = CRUST.map(([a, b]) => [a * flip * 34 * (1 + (r() - .5) * .16 * k), -h * b * (1 + (r() - .5) * .07 * k)]), blob = (a, b, w, v, col) => { const q = []; for (let i = 0; i < 7; i++) { const t = i / 7 * 2 * PI; q.push([a + w * Math.cos(t) * (.75 + r() * .5), b + v * sin(t) * (.75 + r() * .5)]); } c.fillStyle = col; smooth(c, q); c.fill(); };
-  c.fillStyle = C.headSide; smooth(c, p.map(q => [q[0] + D * .8, q[1] + 2])); c.fill(); c.fillStyle = C.crust; smooth(c, p); c.fill();
-  blob(-12 * flip, -h * .7, 15, 10, C.ash); blob(13 * flip, -h * .42, 11, 8, C.ash); blob(-17 * flip, -h * .3, 7, 9, C.ash);
-  for (const [a, b, w, v] of [[11, .76, 8, 4.5], [1, .54, 7, 4], [-25, .5, 3, 7], [27, .62, 3, 7], [-5, .36, 5, 6.5], [20, .2, 6, 3.5], [-13, .13, 7, 3], [4, .16, 3, 3], [-3, .89, 5, 3]]) { const q = [], n = 5 + (r() * 2 | 0), x = a * flip, y = -h * b, t0 = r() * 6; for (let i = 0; i < n; i++) { const t = t0 + i / n * 2 * PI, z = .55 + r() * .75; q.push([x + w * z * Math.cos(t), y + v * z * sin(t)]); } c.fillStyle = C.headSide; c.beginPath(); q.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fill(); }
+const CRUST = [[-.6, 0], [-.93, .2], [-1, .52], [-.8, .82], [-.52, .87], [-.34, 1], [.12, .95], [.3, 1.03], [.7, .9], [.98, .62], [.94, .26], [.56, 0]];
+function crust(c, h, seed, k) {                           // the burnt head: a chipped lump of coal with one lighter face; 0,0 is the middle of its foot. No dots on it: in a row they turn into faces
+  const r = rand(seed * 29), flip = seed % 2 ? 1 : -1, p = CRUST.map(([a, b]) => [a * flip * 37 * (1 + (r() - .5) * .16 * k), -h * b * (1 + (r() - .5) * .08 * k)]);
+  const fill = (q, col) => { c.fillStyle = col; c.beginPath(); q.forEach((v, n) => n ? c.lineTo(v[0], v[1]) : c.moveTo(v[0], v[1])); c.closePath(); c.fill(); };
+  fill(p.map(q => [q[0] + D * .8, q[1] + 2]), C.headSide); fill(p, C.crust);
+  fill([p[3], p[4], p[5], p[6], [flip * 6, -h * .66], [-flip * 12, -h * .5], p[2]], C.facet);
 }
 // one match. x = left edge of the stick, y = its top line, len = how far down it goes, burn = burnt length in the same units, bend = which way it curls
 export function match(c, { x, y, len = 460, burn = 0, bend = 1, seed = 1, warm = 0 }) {
@@ -31,12 +31,12 @@ export function match(c, { x, y, len = 460, burn = 0, bend = 1, seed = 1, warm =
     // drawn from photos of burnt matches: the head stays, a rough crust wider than the stem; the stem is black, a little thinner
     // and almost straight; the black runs out into the wood in streaks along the grain
     const k = min(1, burn / 26), poly = (p, col) => { c.fillStyle = col; c.beginPath(); p.forEach((q, n) => n ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.closePath(); c.fill(); };
-    const streaks = (from, long, col, n) => { const q = rand(seed * 13 + n), p = [[x, top - 1], [x, top + from * k]]; let a = 0; while (a < W + D - 3) { const w = min(W + D - a, 5 + q() * 7), h = q(); p.push([x + a + w * .5, top + (from + long * (.25 + .75 * h * h)) * k], [x + a + w, top + (from + 3 * q()) * k]); a += w; } p.push([x + W + D, top + 2], [x + W, top - 1]); poly(p, col); };
-    streaks(16, 40, C.toast, 1); streaks(9, 34, C.scorch, 2); streaks(3, 26, C.head, 3);
+    const streaks = (from, long, col, n) => { const q = rand(seed * 13 + n), p = [[x, top - 1], [x, top + from * k]]; let a = 0; while (a < W + D - 3) { const w = min(W + D - a, 11 + q() * 8), h = .3 + q() * .7; p.push([x + a + w * .5, top + (from + long * (.25 + .75 * h * h)) * k], [x + a + w, top + (from + 3 * q()) * k]); a += w; } p.push([x + W + D, top + 2], [x + W, top - 1]); poly(p, col); };
+    streaks(11, 30, C.scorch, 1); streaks(2, 20, C.head, 2);
     const { stem, head } = burnt(burn), lean = bend * min(9, stem * .085), at = u => mid + lean * u * u, half = u => W * mix(.5, .4, ease(u * 1.6) * k), e = rand(seed * 17), n = 7, L = [], R = [];
     for (let i = 0; i <= n; i++) { const u = i / n, yy = top + 4 - (stem + 14) * u; L.push([at(u) - half(u) + (i ? (e() - .5) * 3 * k : 0), yy]); R.push([at(u) + half(u) + (i ? (e() - .5) * 3 * k : 0), yy]); }
     const body = [...L, ...R.reverse()]; poly(body.map(p => [p[0] + D * mix(1, .8, k), p[1]]), C.headSide); poly(body, C.head);
-    if (stem > 26) for (let i = 0; i < 4; i++) { const v = -.72 + i * .42 + e() * .2, a = e() * .3, z = min(1, a + .35 + e() * .4), g = u => [at(u) + half(u) * v, top + 2 - stem * u], A = g(a), B = g((a + z) / 2), Z = g(z); poly([A, [B[0] - 1.1, B[1]], Z, [B[0] + 1.1, B[1]]], C.crack); }
+    if (stem > 40) for (let i = 0; i < 2; i++) { const v = -.4 + i * .75 + e() * .15, a = .08 + i * .22, z = a + .5, g = u => [at(u) + half(u) * v, top + 2 - stem * u], A = g(a), B = g((a + z) / 2), Z = g(z); poly([A, [B[0] - 1.1, B[1]], Z, [B[0] + 1.1, B[1]]], C.crack); }
     c.save(); c.translate(at(1), top - stem + 4); c.rotate(lean / 90); crust(c, head, seed, k); c.restore();
   } else {
     c.fillStyle = C.headSide; c.save(); c.translate(mid + D, y + NECK + 7); headShape(c); c.fill(); c.restore(); c.fillStyle = C.head; c.save(); c.translate(mid, y + NECK + 4); headShape(c); c.fill();
